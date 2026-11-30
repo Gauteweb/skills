@@ -52,7 +52,7 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (!e.agentId && e.text.trim()) {
       const at = await $.clock.now()
-      const entry: Entry = { id: e.turnId, kind: 'prompt', text: oneLine(e.text, 80), at }
+      const entry: Entry = { id: e.turnId, kind: 'prompt', text: oneLine(e.text, 1000), at }
       await update($, entries, list => [...list, entry].slice(-300)).catch(() => {})
     }
     return next(e)
@@ -81,25 +81,41 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const list = await read($, entries)
     const rows = e.viewport?.rows ?? 24
+    const width = e.props?.bodyColumns
     const shown = list.slice(-Math.max(3, Math.floor(rows / 2)))
 
+    // One group per user prompt: the prompt and the comments that follow it.
+    type Group = { prompt?: Entry; notes: Entry[] }
+    const groups: Group[] = []
+    for (const entry of shown) {
+      const last = groups[groups.length - 1]
+      if (entry.kind === 'prompt') groups.push({ prompt: entry, notes: [] })
+      else if (last) last.notes.push(entry)
+      else groups.push({ notes: [entry] })
+    }
+
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" width={width}>
+        <Box borderStyle="round" borderColor="yellow" paddingX={1} width={width} justifyContent="center">
+          <Text bold color="greenBright">Devlog - what did you say again?</Text>
+        </Box>
         {list.length === 0 && <Text dimColor>No comments yet.</Text>}
-        {shown.map(entry =>
-          entry.kind === 'prompt' ? (
-            <Box marginTop={1}>
-              <Text bold color="cyan">› {entry.text}</Text>
-              <Text dimColor> {hhmm(entry.at)}</Text>
-            </Box>
-          ) : (
-            <Box flexDirection="row">
-              <Text dimColor>{hhmm(entry.at)} </Text>
-              <Text>• </Text>
-              <Text maxLines={4}>{entry.text}</Text>
-            </Box>
-          ),
-        )}
+        {groups.map(group => (
+          <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1} width={width}>
+            {group.prompt && (
+              <Text bold color="cyan" wrap="wrap">› {group.prompt.text}</Text>
+            )}
+            {group.notes.map(entry => (
+              <Box flexDirection="row">
+                <Text dimColor>{hhmm(entry.at)} </Text>
+                <Text>• </Text>
+                <Box flexShrink={1}>
+                  <Text maxLines={4}>{entry.text}</Text>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        ))}
       </Box>
     )
   })
