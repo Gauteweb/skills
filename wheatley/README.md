@@ -3,6 +3,13 @@
 A side panel for Claude Code that shows only the progress comments Claude writes while it works, as a bulleted list with timestamps.
 Tool calls, thinking, code blocks, diffs and other output are filtered out, and each new request appears as a heading.
 
+## About the name
+
+The mod is named Wheatley, after the character in the video game Portal 2.
+Wheatley is a small, spherical personality core at Aperture Science who guides the player through the facility.
+He is cheerful, eager to help and never stops talking, narrating everything he does as he goes. He is also famously not very bright.
+This mod has the same job: a running commentary on what Claude is doing, hopefully with better judgement.
+
 ## Usage
 
 - The panel opens automatically when a session starts (in a wide enough terminal window).
