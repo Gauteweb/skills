@@ -1,0 +1,8 @@
+{
+  "name": "devlog",
+  "version": "0.1.0",
+  "description": "Side panel that shows only the progress comments Claude writes while it works",
+  "author": { "name": "Gauteweb", "url": "https://github.com/Gauteweb" },
+  "homepage": "https://github.com/Gauteweb/skills/tree/main/devlog",
+  "types": "./types/index.d.ts"
+}

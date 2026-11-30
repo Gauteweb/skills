@@ -1,0 +1,8 @@
+{
+  "name": "gauteweb-skills",
+  "owner": { "name": "Gauteweb" },
+  "description": "Claude Code mods by Gauteweb",
+  "plugins": [
+    { "name": "devlog", "source": "./devlog", "description": "Side panel that shows only the progress comments Claude writes while it works, with timestamps" }
+  ]
+}

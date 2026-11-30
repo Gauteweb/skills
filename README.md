@@ -8,3 +8,13 @@ I name them [AIservice_skillname_SKILL.md]. Most skills will work either vendor,
 Or you can most likely just copy the markdown text to your chat and ask your AI service to make it a skill.
 
 
+
+## Claude Code mods
+
+This repo is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`).
+
+| Mod | What it does |
+| --- | --- |
+| [devlog](devlog/) | Side panel that shows only the progress comments Claude writes while it works, with timestamps |
+
+Install: `/plugin install devlog --marketplace Gauteweb/skills`
