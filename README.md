@@ -18,3 +18,7 @@ This repo is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.
 | [devlog](devlog/) | Side panel that shows only the progress comments Claude writes while it works, with timestamps |
 
 Install: `/plugin install devlog --marketplace Gauteweb/skills`
+
+## License
+
+MIT, see [LICENSE](LICENSE).

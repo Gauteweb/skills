@@ -25,3 +25,7 @@ Requires Claude Code 2.1.287 or later.
 ## Author
 
 [Gauteweb](https://github.com/Gauteweb)
+
+## License
+
+MIT, see [LICENSE](LICENSE).
