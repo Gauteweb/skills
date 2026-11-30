@@ -2,6 +2,6 @@ export type Entry = { id: string; kind: 'prompt' | 'note'; text: string; at: num
 
 declare module 'claude-code' {
   interface PluginState {
-    devlog: { entries: Shaped<Entry[]> }
+    wheatley: { entries: Shaped<Entry[]> }
   }
 }

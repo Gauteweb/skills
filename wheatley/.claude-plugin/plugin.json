@@ -1,9 +1,9 @@
 {
-  "name": "devlog",
-  "version": "0.2.0",
+  "name": "wheatley",
+  "version": "0.3.0",
   "description": "Side panel that shows only the progress comments Claude writes while it works",
   "author": { "name": "Gauteweb", "url": "https://github.com/Gauteweb" },
-  "homepage": "https://github.com/Gauteweb/skills/tree/main/devlog",
+  "homepage": "https://github.com/Gauteweb/skills/tree/main/wheatley",
   "license": "MIT",
   "types": "./types/index.d.ts"
 }

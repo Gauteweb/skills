@@ -3,9 +3,9 @@ import type { Register } from 'claude-code'
 
 import type { Entry } from '../types'
 
-const PANE = 'devlog'
-const TITLE = 'Devlog'
-const entries = atom({ plugin: 'devlog', key: 'entries' } as const, [], {
+const PANE = 'wheatley'
+const TITLE = 'Wheatley'
+const entries = atom({ plugin: 'wheatley', key: 'entries' } as const, [], {
   shape: 'entries-2',
 })
 
@@ -36,16 +36,16 @@ const proseOnly = (text: string): string[] => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'devlog',
+      name: 'wheatley',
       description: "Show the panel with Claude's progress comments",
     })
     void $.ui.open({ id: PANE, title: TITLE })
     return next(e)
   })
 
-  on('command.run', { command: 'devlog' }, async $ => {
+  on('command.run', { command: 'wheatley' }, async $ => {
     await $.ui.open({ id: PANE, title: TITLE })
-    return { text: 'Devlog panel opened.' }
+    return { text: 'Wheatley panel opened.' }
   })
 
   // New user request: a heading so comments are grouped per task.
@@ -97,7 +97,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" width={width}>
         <Box borderStyle="round" borderColor="yellow" paddingX={1} width={width} justifyContent="center">
-          <Text bold color="greenBright">Devlog - what did you say again?</Text>
+          <Text bold color="greenBright">Wheatley - what did you say again?</Text>
         </Box>
         {list.length === 0 && <Text dimColor>No comments yet.</Text>}
         {groups.map(group => (

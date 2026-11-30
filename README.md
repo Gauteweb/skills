@@ -15,9 +15,9 @@ This repo is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.
 
 | Mod | What it does |
 | --- | --- |
-| [devlog](devlog/) | Side panel that shows only the progress comments Claude writes while it works, with timestamps |
+| [wheatley](wheatley/) | Side panel that shows only the progress comments Claude writes while it works, with timestamps |
 
-Install: `/plugin install devlog --marketplace Gauteweb/skills`
+Install: `/plugin install wheatley --marketplace Gauteweb/skills`
 
 ## License
 
