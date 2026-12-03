@@ -3,6 +3,8 @@
 A side panel for Claude Code that shows only the progress comments Claude writes while it works, as a bulleted list with timestamps.
 Tool calls, thinking, code blocks, diffs and other output are filtered out, and each new request appears as a heading.
 
+![The Wheatley panel, with its intro banner and two requests listed with timestamped progress comments](screenshot.png)
+
 ## About the name
 
 The mod is named Wheatley, after the character in the video game Portal 2.
