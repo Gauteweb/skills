@@ -96,8 +96,37 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" width={width}>
-        <Box borderStyle="round" borderColor="yellow" paddingX={1} width={width} justifyContent="center">
-          <Text bold color="greenBright">Wheatley - what did you say again?</Text>
+        <Box
+          borderStyle="round"
+          borderColor="yellow"
+          paddingX={1}
+          width={width}
+          flexDirection="row"
+          alignItems="center"
+        >
+          {/* Small round surveillance camera, drawn with half blocks. */}
+          <Box flexDirection="column" flexShrink={0} marginRight={2}>
+            <Text color="white">{' ▄▀▀▀▄ '}</Text>
+            <Box flexDirection="row">
+              <Text color="white">{'█ '}</Text>
+              <Text color="cyan">▄▄▄</Text>
+              <Text color="white">{' █'}</Text>
+            </Box>
+            <Box flexDirection="row">
+              <Text color="white">{'█ '}</Text>
+              <Text color="cyan">▀</Text>
+              <Text bold color="blueBright">●</Text>
+              <Text color="cyan">▀</Text>
+              <Text color="white">{' █'}</Text>
+            </Box>
+            <Text color="white">{' ▀▄▄▄▀ '}</Text>
+          </Box>
+          <Box flexShrink={1}>
+            <Text bold color="greenBright" wrap="wrap">
+              Wheatley: Aw. Bless your little primate brain. I'm not actually in the room with you. Am I?
+              Technology. It's complicated. Can't hurt the big god face.
+            </Text>
+          </Box>
         </Box>
         {list.length === 0 && <Text dimColor>No comments yet.</Text>}
         {groups.map(group => (
