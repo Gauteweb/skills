@@ -3,6 +3,11 @@
 A side panel for Claude Code that shows only the progress comments Claude writes while it works, as a bulleted list with timestamps.
 Tool calls, thinking, code blocks, diffs and other output are filtered out, and each new request appears as a heading.
 
+- The latest request is drawn bright; older ones turn grey once a new one arrives, with how long each took.
+- The time is shown once per step, and the final answer of a request is marked with a green ✓.
+- Markdown marks are stripped, and `inline code` is shown in colour.
+- After 15 quiet minutes Wheatley pipes up in the panel to remind you he is still there.
+
 ![The Wheatley panel, with its intro banner and two requests listed with timestamped progress comments](screenshot.png)
 
 ## About the name
