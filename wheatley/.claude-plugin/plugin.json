@@ -1,8 +1,11 @@
 {
   "name": "wheatley",
   "version": "1.0.0",
-  "description": "Side panel that shows only the progress comments Claude writes while it works",
-  "author": { "name": "Gauteweb", "url": "https://github.com/Gauteweb" },
+  "description": "A side panel for Claude Code that shows only the progress comments Claude writes while it works, as a bulleted list with timestamps. Tool calls, thinking, code blocks, diffs and other output are filtered out, and each new request appears as a heading.",
+  "author": {
+    "name": "Gauteweb",
+    "url": "https://github.com/Gauteweb"
+  },
   "homepage": "https://github.com/Gauteweb/skills/tree/main/wheatley",
   "license": "MIT",
   "types": "./types/index.d.ts"
