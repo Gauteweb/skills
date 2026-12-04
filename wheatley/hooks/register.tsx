@@ -75,6 +75,58 @@ function armIdle($: EngineInterface) {
   })
 }
 
+// Recap, like Claude Code's own "※ recap": once a request is done and it has been
+// quiet for RECAP_AFTER_MS (the person is away), Wheatley asks a fork of the
+// conversation for a short summary and shows it in its own yellow box.
+const RECAP_AFTER_MS = 5 * 60 * 1000
+const RECAP_PROMPT =
+  'The user has stepped away. Write a short recap for when they come back: 1 to 3 plain ' +
+  'sentences on what was asked, what is done now and what is left or waiting on them. ' +
+  'No heading, no list, no Markdown, and do not write the word "recap". Write in the ' +
+  'language the user writes in. You have no tools: answer straight away without thinking it over.'
+
+let recapTimer: { cancel: () => void } | undefined
+let isRecapping = false
+function armRecap($: EngineInterface, turnId: string, delayMs = RECAP_AFTER_MS) {
+  recapTimer?.cancel()
+  recapTimer = $.clock.after(Math.max(0, delayMs), () => {
+    recapTimer = undefined
+    void postRecap($, turnId)
+  })
+}
+
+async function postRecap($: EngineInterface, turnId: string) {
+  isRecapping = true
+  try {
+    const r = await $.model.fork({ prompt: RECAP_PROMPT })
+    const text = r.isAnswered ? r.text.trim() : ''
+    if (!text) {
+      $.ui.log(`wheatley: no recap (${r.isAnswered ? 'empty reply' : r.reason})`, { to: 'debug' })
+      return
+    }
+    const at = await $.clock.now()
+    const entry: Entry = { id: `recap-${turnId}`, kind: 'recap', text, at }
+    await update($, entries, list =>
+      list.some(x => x.id === entry.id) ? list : [...list, entry].slice(-300),
+    )
+  } catch (err) {
+    $.ui.log(`wheatley: recap failed: ${String(err)}`, { to: 'debug' })
+  } finally {
+    isRecapping = false
+  }
+}
+
+// After a reload or resume the module's timers are gone: pick the countdown up again
+// for the latest request if it is done and has no recap yet.
+async function resumeRecap($: EngineInterface) {
+  const list = await read($, entries)
+  const last = [...list].reverse().find(x => x.kind === 'prompt')
+  if (!last?.isDone || list.some(x => x.id === `recap-${last.id}`)) return
+  const doneAt = last.at + (last.durationMs ?? 0)
+  const now = await $.clock.now()
+  armRecap($, last.id, RECAP_AFTER_MS - (now - doneAt))
+}
+
 async function postIdle($: EngineInterface) {
   const at = await $.clock.now()
   const entry: Entry = { id: `idle-${at}`, kind: 'wheatley', text: IDLE_TEXT, at }
@@ -84,6 +136,7 @@ async function postIdle($: EngineInterface) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     armIdle($)
+    void resumeRecap($).catch(() => {})
     await $.command.register({
       name: 'wheatley',
       description: "Show the panel with Claude's progress comments",
@@ -99,6 +152,11 @@ export const register: Register = on => {
 
   // New user request: a heading so comments are grouped per task.
   on('turn.start', async ($, e, next) => {
+    if (isRecapping) return next(e)
+    if (!e.agentId) {
+      recapTimer?.cancel()
+      recapTimer = undefined
+    }
     if (!e.agentId && e.text.trim()) {
       const at = await $.clock.now()
       const entry: Entry = { id: e.turnId, kind: 'prompt', text: oneLine(e.text, 1000), at }
@@ -112,6 +170,7 @@ export const register: Register = on => {
   // A response that calls no tools is the final answer of the request.
   on('turn.step', async function* ($, e, next) {
     const result = yield* next(e)
+    if (isRecapping) return result
     armIdle($)
     if (!e.agentId && result?.answer) {
       const parts = proseOnly(result.answer)
@@ -136,7 +195,8 @@ export const register: Register = on => {
   // The request is finished: its group is no longer the active one.
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (!e.agentId) {
+    if (!e.agentId && !isRecapping) {
+      armRecap($, e.turnId)
       await update($, entries, list =>
         list.map(x => (x.kind === 'prompt' && x.id === e.turnId ? { ...x, isDone: true, durationMs: e.durationMs } : x)),
       ).catch(() => {})
@@ -201,6 +261,14 @@ export const register: Register = on => {
       )
     }
 
+    const recapBox = (entry: Entry, dim: boolean) => (
+      <Box borderStyle="round" borderColor={dim ? 'gray' : 'yellow'} paddingX={1} marginTop={1}>
+        <Text color={dim ? 'gray' : 'yellowBright'} wrap="wrap">
+          {inline(entry.text, dim)}
+        </Text>
+      </Box>
+    )
+
     const banner = (text: string, at?: number) => (
       <Box
         borderStyle="round"
@@ -263,7 +331,9 @@ export const register: Register = on => {
                   )}
                 </Text>
               )}
-              {group.notes.map((entry, ni) => noteRow(entry, group.notes[ni - 1], dim))}
+              {group.notes.map((entry, ni) =>
+                entry.kind === 'recap' ? recapBox(entry, dim) : noteRow(entry, group.notes[ni - 1], dim),
+              )}
             </Box>
           )
         })}

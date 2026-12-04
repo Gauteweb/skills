@@ -1,6 +1,7 @@
 export type Entry = {
   id: string
-  kind: 'prompt' | 'note' | 'wheatley'
+  /** recap: a short summary Wheatley asks for once a request is done and the person is away */
+  kind: 'prompt' | 'note' | 'wheatley' | 'recap'
   text: string
   at: number
   /** note: the model response it came from, `${turnId}-${index}` */

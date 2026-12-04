@@ -6,6 +6,7 @@ Tool calls, thinking, code blocks, diffs and other output are filtered out, and 
 - The latest request is drawn bright; older ones turn grey once a new one arrives, with how long each took.
 - The time is shown once per step, and the final answer of a request is marked with a green ✓.
 - Markdown marks are stripped, and `inline code` is shown in colour.
+- When a request is done and it has been quiet for 5 minutes, Wheatley writes a short recap of where things stand, in its own yellow box.
 - After 15 quiet minutes Wheatley pipes up in the panel to remind you he is still there.
 
 ![The Wheatley panel, with its intro banner and two requests listed with timestamped progress comments](screenshot.png)
