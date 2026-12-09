@@ -16,6 +16,10 @@ export type Entry = {
 
 declare module 'claude-code' {
   interface PluginState {
-    wheatley: { entries: Shaped<Entry[]> }
+    wheatley: {
+      entries: Shaped<Entry[]>
+      /** how many requests the person has written to Claude Code this session */
+      promptCount: number
+    }
   }
 }

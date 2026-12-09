@@ -9,6 +9,32 @@ const entries = atom({ plugin: 'wheatley', key: 'entries' } as const, [], {
   shape: 'entries-2',
 })
 
+// How many requests the person has written this session. Counted on its own,
+// since the entry list keeps only the latest 300 entries.
+const promptCount = atom({ plugin: 'wheatley', key: 'promptCount' } as const, 0)
+
+// The figures at the top: when the session began (its first launch, also for a
+// resumed session; /clear starts it over) and how full the context window is.
+// Absent where the engine has no figure.
+async function usage($: EngineInterface) {
+  const u = await $.session.usage().catch(() => undefined)
+  return { startedAt: u?.startedAt, contextPercent: u?.context.percent }
+}
+
+// The timer shows hours and minutes: redraw the pane at each new minute.
+let minuteTimer: { cancel: () => void } | undefined
+async function armMinuteTick($: EngineInterface) {
+  minuteTimer?.cancel()
+  const { startedAt } = await usage($)
+  const now = await $.clock.now()
+  const elapsed = startedAt === undefined ? 0 : now - startedAt
+  minuteTimer = $.clock.after(60_000 - (elapsed % 60_000) + 50, () => {
+    minuteTimer = undefined
+    $.ui.invalidate('ui.render')
+    void armMinuteTick($).catch(() => {})
+  })
+}
+
 const IDLE_MS = 15 * 60 * 1000
 const IDLE_TEXT =
   "Wheatley: Sorry, what's going on over there? You know, I'm actually over here, still thinking really hard!"
@@ -25,6 +51,12 @@ const duration = (ms: number) => {
   const m = Math.round(s / 60)
   if (m < 60) return `${m} min`
   return `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
+const elapsedText = (ms: number) => {
+  const m = Math.floor(Math.max(0, ms) / 60_000)
+  const h = Math.floor(m / 60)
+  return h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`
 }
 
 const oneLine = (s: string, max: number) => {
@@ -106,7 +138,7 @@ async function postRecap($: EngineInterface, turnId: string) {
     }
     const at = await $.clock.now()
     const entry: Entry = { id: `recap-${turnId}`, kind: 'recap', text, at }
-    await update($, entries, list =>
+    await write($, list =>
       list.some(x => x.id === entry.id) ? list : [...list, entry].slice(-300),
     )
   } catch (err) {
@@ -127,26 +159,60 @@ async function resumeRecap($: EngineInterface) {
   armRecap($, last.id, RECAP_AFTER_MS - (now - doneAt))
 }
 
+// Auto-scroll: the pane follows new entries to the bottom unless the person has
+// scrolled up to read something; scrolling back to the bottom resumes following.
+let isFollowing = true
+let followTimer: { cancel: () => void } | undefined
+function followEnd($: EngineInterface) {
+  if (!isFollowing) return
+  const toEnd = () => {
+    if (isFollowing) void $.ui.scroll({ in: PANE, to: 'end' }).catch(() => {})
+  }
+  toEnd()
+  // Once more after the redraw, so the end is that of the new, taller tree.
+  followTimer?.cancel()
+  followTimer = $.clock.after(150, () => {
+    followTimer = undefined
+    toEnd()
+  })
+}
+
+// Adds entries (or rewrites the list) and keeps the pane at the bottom.
+async function write($: EngineInterface, fn: (list: Entry[]) => Entry[]) {
+  await update($, entries, fn)
+  followEnd($)
+}
+
 async function postIdle($: EngineInterface) {
   const at = await $.clock.now()
   const entry: Entry = { id: `idle-${at}`, kind: 'wheatley', text: IDLE_TEXT, at }
-  await update($, entries, list => [...list, entry].slice(-300)).catch(() => {})
+  await write($, list => [...list, entry].slice(-300)).catch(() => {})
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     armIdle($)
     void resumeRecap($).catch(() => {})
+    // A session from before the counter existed: start from the requests it already shows.
+    void read($, entries)
+      .then(async list => {
+        const prompts = list.filter(x => x.kind === 'prompt').length
+        await update($, promptCount, n => (n ? n : prompts))
+      })
+      .then(() => armMinuteTick($))
+      .catch(() => {})
     await $.command.register({
       name: 'wheatley',
       description: "Show the panel with Claude's progress comments",
     })
-    void $.ui.open({ id: PANE, title: TITLE })
+    void $.ui.open({ id: PANE, title: TITLE }).then(() => followEnd($)).catch(() => {})
     return next(e)
   })
 
   on('command.run', { command: 'wheatley' }, async $ => {
     await $.ui.open({ id: PANE, title: TITLE })
+    isFollowing = true
+    followEnd($)
     return { text: 'Wheatley panel opened.' }
   })
 
@@ -160,7 +226,8 @@ export const register: Register = on => {
     if (!e.agentId && e.text.trim()) {
       const at = await $.clock.now()
       const entry: Entry = { id: e.turnId, kind: 'prompt', text: oneLine(e.text, 1000), at }
-      await update($, entries, list => [...list, entry].slice(-300)).catch(() => {})
+      await write($, list => [...list, entry].slice(-300)).catch(() => {})
+      await update($, promptCount, n => (n ?? 0) + 1).catch(() => {})
     }
     armIdle($)
     return next(e)
@@ -186,7 +253,7 @@ export const register: Register = on => {
           step,
           isFinal,
         }))
-        await update($, entries, list => [...list, ...added].slice(-300)).catch(() => {})
+        await write($, list => [...list, ...added].slice(-300)).catch(() => {})
       }
     }
     return result
@@ -197,16 +264,36 @@ export const register: Register = on => {
     const result = await next(e)
     if (!e.agentId && !isRecapping) {
       armRecap($, e.turnId)
-      await update($, entries, list =>
+      await write($, list =>
         list.map(x => (x.kind === 'prompt' && x.id === e.turnId ? { ...x, isDone: true, durationMs: e.durationMs } : x)),
       ).catch(() => {})
     }
     return result
   })
 
+  // The context fill moved (measured after each main-thread turn): draw it anew.
+  on('session.measure', async ($, e, next) => {
+    if (e.changed.includes('context')) $.ui.invalidate('ui.render')
+    return next(e)
+  })
+
+  // The person's own scrolling decides whether the pane keeps following the end.
+  on('ui.scroll', { requestId: PANE }, async ($, e, next) => {
+    if (e.origin.kind === 'person') {
+      const lastOffset = Math.max(0, e.contentRows - e.bodyRows)
+      isFollowing = e.offset >= lastOffset - 1
+    }
+    return next(e)
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const list = await read($, entries)
+    const count = await read($, promptCount)
+    const { startedAt, contextPercent } = await usage($)
+    const now = startedAt === undefined ? 0 : await $.clock.now().catch(() => startedAt)
+    const contextColor =
+      contextPercent === undefined ? 'gray' : contextPercent >= 80 ? 'redBright' : contextPercent >= 50 ? 'yellowBright' : 'greenBright'
     const rows = e.viewport?.rows ?? 24
     const width = e.props?.bodyColumns
     const shown = list.slice(-Math.max(3, Math.floor(rows / 2)))
@@ -310,33 +397,48 @@ export const register: Register = on => {
           "Wheatley: Aw. Bless your little primate brain. I'm not actually in the room with you. Am I? " +
             "Technology. It's complicated. Can't hurt the big god face.",
         )}
-        {list.length === 0 && <Text dimColor>No comments yet.</Text>}
-        {groups.map((group, gi) => {
-          if (group.wheatley) return banner(group.wheatley.text, group.wheatley.at)
-          const active = isActive(gi)
-          const dim = !active
-          return (
-            <Box
-              flexDirection="column"
-              borderStyle="round"
-              borderColor={active ? 'yellow' : 'gray'}
-              paddingX={1}
-              width={width}
-            >
-              {group.prompt && (
-                <Text bold={active} color={active ? 'cyan' : 'gray'} wrap="wrap" maxLines={2}>
-                  › {group.prompt.text}
-                  {group.prompt.durationMs !== undefined && (
-                    <Text dimColor bold={false}> · {duration(group.prompt.durationMs)}</Text>
-                  )}
-                </Text>
-              )}
-              {group.notes.map((entry, ni) =>
-                entry.kind === 'recap' ? recapBox(entry, dim) : noteRow(entry, group.notes[ni - 1], dim),
-              )}
-            </Box>
-          )
-        })}
+        <Box borderStyle="round" borderColor="yellow" paddingX={1} width={width} flexDirection="row">
+          <Text dimColor>
+            Dialogs: <Text bold color="cyan">{String(count)}</Text>
+          </Text>
+          <Text dimColor>
+            {'   ·   '}Session: <Text bold color="cyan">{elapsedText(startedAt === undefined ? 0 : now - startedAt)}</Text>
+          </Text>
+          <Text dimColor>
+            {'   ·   '}Context:{' '}
+            <Text bold color={contextColor}>{contextPercent === undefined ? '–' : `${contextPercent} %`}</Text>
+          </Text>
+        </Box>
+        {/* Only the log below scrolls: the welcome banner above always stays in view. */}
+        <Box flexDirection="column" overflowY="scroll">
+          {list.length === 0 && <Text dimColor>No comments yet.</Text>}
+          {groups.map((group, gi) => {
+            if (group.wheatley) return banner(group.wheatley.text, group.wheatley.at)
+            const active = isActive(gi)
+            const dim = !active
+            return (
+              <Box
+                flexDirection="column"
+                borderStyle="round"
+                borderColor={active ? 'yellow' : 'gray'}
+                paddingX={1}
+                width={width}
+              >
+                {group.prompt && (
+                  <Text bold={active} color={active ? 'cyan' : 'gray'} wrap="wrap" maxLines={2}>
+                    › {group.prompt.text}
+                    {group.prompt.durationMs !== undefined && (
+                      <Text dimColor bold={false}> · {duration(group.prompt.durationMs)}</Text>
+                    )}
+                  </Text>
+                )}
+                {group.notes.map((entry, ni) =>
+                  entry.kind === 'recap' ? recapBox(entry, dim) : noteRow(entry, group.notes[ni - 1], dim),
+                )}
+              </Box>
+            )
+          })}
+        </Box>
       </Box>
     )
   })

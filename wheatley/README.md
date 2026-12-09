@@ -8,6 +8,8 @@ Tool calls, thinking, code blocks, diffs and other output are filtered out, and 
 - Markdown marks are stripped, and `inline code` is shown in colour.
 - When a request is done and it has been quiet for 5 minutes, Wheatley writes a short recap of where things stand, in its own yellow box.
 - After 15 quiet minutes Wheatley pipes up in the panel to remind you he is still there.
+- A yellow box at the top counts the requests you have written (dialogs), how long the session has run and how full the context window is (green, yellow from 50 %, red from 80 %).
+- Wheatley's welcome and the counters stay in view; the comments below scroll and follow new ones to the bottom, unless you have scrolled up to read.
 
 ![The Wheatley panel, with its intro banner and two requests listed with timestamped progress comments](screenshot.png)
 
