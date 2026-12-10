@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Entry } from '../types'
+import type { Entry, RepoActivity, RepoEvent } from '../types'
+import { fetchRepoActivity } from './repo'
 
 const PANE = 'wheatley'
 const TITLE = 'Wheatley'
@@ -12,6 +13,43 @@ const entries = atom({ plugin: 'wheatley', key: 'entries' } as const, [], {
 // How many requests the person has written this session. Counted on its own,
 // since the entry list keeps only the latest 300 entries.
 const promptCount = atom({ plugin: 'wheatley', key: 'promptCount' } as const, 0)
+
+// The project's latest push, commit, merge and release on GitHub or GitLab, added to the log as
+// a Repo box at session start, by /wheatley and after a git command that changes something.
+let sessionCwd: string | undefined
+let isFetchingRepo = false
+let isRepoAgain = false
+async function refreshRepo($: EngineInterface, isStart = false) {
+  if (!sessionCwd) return
+  if (isFetchingRepo) {
+    isRepoAgain = true
+    return
+  }
+  isFetchingRepo = true
+  try {
+    const found = await fetchRepoActivity($, sessionCwd)
+    if (found) {
+      const entry: Entry = { id: `repo-${found.checkedAt}`, kind: 'repo', text: '', at: found.checkedAt, repo: found }
+      // A resumed session whose log already ends with a Repo box: refresh that one instead.
+      await write($, list =>
+        isStart && list[list.length - 1]?.kind === 'repo' ? [...list.slice(0, -1), entry] : [...list, entry].slice(-300),
+      )
+    }
+  } catch (err) {
+    $.ui.log(`wheatley: repo activity failed: ${String(err)}`, { to: 'debug' })
+  } finally {
+    isFetchingRepo = false
+    if (isRepoAgain) {
+      isRepoAgain = false
+      void refreshRepo($)
+    }
+  }
+}
+
+// A shell command that changes the repository or its host: the Repo box is shown again after it.
+const GIT_CHANGE =
+  /\bgit\s+(?:-C\s+\S+\s+)?(?:commit|push|pull|fetch|merge|rebase|tag|cherry-pick|revert|reset|checkout|switch|am)\b|\b(?:glab|gh)\s+(?:mr|pr|release)\s+(?:create|merge|close|reopen|delete|edit|upload)\b/
+export const isGitChange = (command: unknown) => typeof command === 'string' && GIT_CHANGE.test(command)
 
 // The figures at the top: when the session began (its first launch, also for a
 // resumed session; /clear starts it over) and how full the context window is.
@@ -51,6 +89,22 @@ const duration = (ms: number) => {
   const m = Math.round(s / 60)
   if (m < 60) return `${m} min`
   return `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const dateTime = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${hhmm(ms)}`
+}
+
+const ago = (ms: number) => {
+  const m = Math.floor(Math.max(0, ms) / 60_000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} h ago`
+  const d = Math.floor(h / 24)
+  return `${d} d ago`
 }
 
 const elapsedText = (ms: number) => {
@@ -191,6 +245,8 @@ async function postIdle($: EngineInterface) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    sessionCwd = e.cwd
+    void refreshRepo($, true)
     armIdle($)
     void resumeRecap($).catch(() => {})
     // A session from before the counter existed: start from the requests it already shows.
@@ -213,7 +269,15 @@ export const register: Register = on => {
     await $.ui.open({ id: PANE, title: TITLE })
     isFollowing = true
     followEnd($)
+    void refreshRepo($)
     return { text: 'Wheatley panel opened.' }
+  })
+
+  // After a git commit, push, merge and the like, show the Repo box again with what changed.
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const result = await next(e)
+    if (isGitChange((e as { command?: unknown }).command)) void refreshRepo($)
+    return result
   })
 
   // New user request: a heading so comments are grouped per task.
@@ -290,8 +354,9 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const list = await read($, entries)
     const count = await read($, promptCount)
+    const hasRepo = list.some(x => x.kind === 'repo')
     const { startedAt, contextPercent } = await usage($)
-    const now = startedAt === undefined ? 0 : await $.clock.now().catch(() => startedAt)
+    const now = startedAt === undefined && !hasRepo ? 0 : await $.clock.now().catch(() => startedAt ?? 0)
     const contextColor =
       contextPercent === undefined ? 'gray' : contextPercent >= 80 ? 'redBright' : contextPercent >= 50 ? 'yellowBright' : 'greenBright'
     const rows = e.viewport?.rows ?? 24
@@ -299,13 +364,15 @@ export const register: Register = on => {
     const shown = list.slice(-Math.max(3, Math.floor(rows / 2)))
 
     // One group per user prompt: the prompt and the comments that follow it.
-    type Group = { prompt?: Entry; wheatley?: Entry; notes: Entry[] }
+    // A Repo box from a git command in a running request sits in that request; any other on its own.
+    type Group = { prompt?: Entry; wheatley?: Entry; repo?: Entry; notes: Entry[] }
     const groups: Group[] = []
     for (const entry of shown) {
       const last = groups[groups.length - 1]
       if (entry.kind === 'wheatley') groups.push({ wheatley: entry, notes: [] })
+      else if (entry.kind === 'repo' && !(last?.prompt && !last.prompt.isDone)) groups.push({ repo: entry, notes: [] })
       else if (entry.kind === 'prompt') groups.push({ prompt: entry, notes: [] })
-      else if (last?.wheatley) groups.push({ notes: [entry] })
+      else if (last?.wheatley || last?.repo) groups.push({ notes: [entry] })
       else if (last) last.notes.push(entry)
       else groups.push({ notes: [entry] })
     }
@@ -391,6 +458,50 @@ export const register: Register = on => {
       </Box>
     )
 
+    // The project's latest activity on its git host.
+    const repoRow = (label: string, ev: RepoEvent | undefined) => (
+      <Box flexDirection="row">
+        <Text dimColor>{label.padEnd(9)}</Text>
+        {ev ? (
+          <Box flexShrink={1} flexDirection="row">
+            <Text bold color="cyan">{dateTime(ev.at)}</Text>
+            <Text dimColor> · {ago(now - ev.at)}</Text>
+            {ev.text && (
+              <Box flexShrink={1}>
+                <Text wrap="truncate-end"> {ev.text}</Text>
+              </Box>
+            )}
+          </Box>
+        ) : (
+          <Text dimColor>none</Text>
+        )}
+      </Box>
+    )
+    // On its own it is as wide as the pane; in a request it sits inside, like a recap.
+    const repoBox = (repo: RepoActivity, isInside: boolean, dim: boolean) => (
+      <Box
+        borderStyle="round"
+        borderColor={dim ? 'gray' : 'yellow'}
+        paddingX={1}
+        flexDirection="column"
+        {...(isInside ? { marginTop: 1 } : { width })}
+      >
+        <Text wrap="truncate-end">
+          <Text bold color="greenBright">{repo.host === 'github' ? 'GitHub' : 'GitLab'}</Text>
+          <Text dimColor> · </Text>
+          {repo.repo}
+          {repo.path && <Text dimColor> / {repo.path}</Text>}
+          {repo.kind === 'group' && <Text dimColor> · group wiki</Text>}
+        </Text>
+        {repo.kind !== 'group' && repoRow('Push', repo.push)}
+        {repoRow(repo.kind === 'group' ? 'Wiki edit' : repo.path ? 'Commit*' : 'Commit', repo.commit)}
+        {repoRow(repo.host === 'github' ? 'Merge PR' : 'Merge MR', repo.merge)}
+        {repo.kind !== 'group' && repoRow('Release', repo.release)}
+        {repo.path && <Text dimColor>* the latest commit touching {repo.path}/</Text>}
+        {repo.error && <Text color="yellowBright" wrap="wrap">⚠ {repo.error}</Text>}
+      </Box>
+    )
+
     return (
       <Box flexDirection="column" width={width}>
         {banner(
@@ -414,6 +525,7 @@ export const register: Register = on => {
           {list.length === 0 && <Text dimColor>No comments yet.</Text>}
           {groups.map((group, gi) => {
             if (group.wheatley) return banner(group.wheatley.text, group.wheatley.at)
+            if (group.repo?.repo) return repoBox(group.repo.repo, false, false)
             const active = isActive(gi)
             const dim = !active
             return (
@@ -433,7 +545,11 @@ export const register: Register = on => {
                   </Text>
                 )}
                 {group.notes.map((entry, ni) =>
-                  entry.kind === 'recap' ? recapBox(entry, dim) : noteRow(entry, group.notes[ni - 1], dim),
+                  entry.kind === 'recap'
+                    ? recapBox(entry, dim)
+                    : entry.kind === 'repo'
+                      ? entry.repo && repoBox(entry.repo, true, dim)
+                      : noteRow(entry, group.notes[ni - 1], dim),
                 )}
               </Box>
             )
