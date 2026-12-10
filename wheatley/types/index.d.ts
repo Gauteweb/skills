@@ -4,6 +4,8 @@ export type Entry = {
   kind: 'prompt' | 'note' | 'wheatley' | 'recap' | 'repo'
   /** repo: the project's activity on its git host when the box was added */
   repo?: RepoActivity
+  /** repo: added while a request ran (after a git command), so it is drawn inside that request */
+  inRequest?: boolean
   text: string
   at: number
   /** note: the model response it came from, `${turnId}-${index}` */

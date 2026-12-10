@@ -19,6 +19,8 @@ const promptCount = atom({ plugin: 'wheatley', key: 'promptCount' } as const, 0)
 let sessionCwd: string | undefined
 let isFetchingRepo = false
 let isRepoAgain = false
+// Whether a request of the person's is being worked on: a Repo box then goes inside it.
+let isRequestRunning = false
 async function refreshRepo($: EngineInterface, isStart = false) {
   if (!sessionCwd) return
   if (isFetchingRepo) {
@@ -29,7 +31,15 @@ async function refreshRepo($: EngineInterface, isStart = false) {
   try {
     const found = await fetchRepoActivity($, sessionCwd)
     if (found) {
-      const entry: Entry = { id: `repo-${found.checkedAt}`, kind: 'repo', text: '', at: found.checkedAt, repo: found }
+      const entry: Entry = {
+        id: `repo-${found.checkedAt}`,
+        kind: 'repo',
+        text: '',
+        at: found.checkedAt,
+        repo: found,
+        // Decided now, not when drawn: once the request ends the box must stay where it is.
+        ...(isRequestRunning && { inRequest: true }),
+      }
       // A resumed session whose log already ends with a Repo box: refresh that one instead.
       await write($, list =>
         isStart && list[list.length - 1]?.kind === 'repo' ? [...list.slice(0, -1), entry] : [...list, entry].slice(-300),
@@ -284,6 +294,7 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (isRecapping) return next(e)
     if (!e.agentId) {
+      isRequestRunning = true
       recapTimer?.cancel()
       recapTimer = undefined
     }
@@ -327,6 +338,7 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     if (!e.agentId && !isRecapping) {
+      isRequestRunning = false
       armRecap($, e.turnId)
       await write($, list =>
         list.map(x => (x.kind === 'prompt' && x.id === e.turnId ? { ...x, isDone: true, durationMs: e.durationMs } : x)),
@@ -370,7 +382,7 @@ export const register: Register = on => {
     for (const entry of shown) {
       const last = groups[groups.length - 1]
       if (entry.kind === 'wheatley') groups.push({ wheatley: entry, notes: [] })
-      else if (entry.kind === 'repo' && !(last?.prompt && !last.prompt.isDone)) groups.push({ repo: entry, notes: [] })
+      else if (entry.kind === 'repo' && !(entry.inRequest && last?.prompt)) groups.push({ repo: entry, notes: [] })
       else if (entry.kind === 'prompt') groups.push({ prompt: entry, notes: [] })
       else if (last?.wheatley || last?.repo) groups.push({ notes: [entry] })
       else if (last) last.notes.push(entry)

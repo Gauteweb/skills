@@ -232,3 +232,23 @@ test('the Repo box scrolls with the log, and shows again after a git push', asyn
   expect((await ui.findAll({ type: 'Text', text: /^Push/ })).length).toBe(2)
   await ui.unmount()
 })
+
+test('a finished request that pushed keeps its Repo box and later comments bright', async ($, on) => {
+  const T = 1_700_000_000_000
+  const repo = { host: 'github', repo: 'team/proj', checkedAt: T, push: { at: T, text: 'main' } }
+  const seeded = [
+    { id: 't1', kind: 'prompt', text: 'ship it', at: T, isDone: true, durationMs: 1000 },
+    { id: 't1-0-0', kind: 'note', text: 'Pushing now', at: T, step: 't1-0' },
+    { id: `repo-${T}`, kind: 'repo', text: '', at: T, repo, inRequest: true },
+    { id: 't1-1-0', kind: 'note', text: 'All pushed', at: T, step: 't1-1', isFinal: true },
+  ]
+  on('state.get', ($, e, next) =>
+    e.key === 'entries' ? { value: { value: { shape: 'entries-2', value: seeded }, version: 1 } } : next(e),
+  )
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const last = (await ui.find({ type: 'Text', text: /All pushed/ })) as { props?: { dimColor?: boolean } }
+  expect(last).toBeDefined()
+  expect(last.props?.dimColor).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /^Push/ })).toBeDefined()
+  await ui.unmount()
+})
