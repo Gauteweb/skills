@@ -28,7 +28,3 @@ This mod has the same job: a running commentary on what Claude is doing, hopeful
 - The Repo box needs `gh` or `glab` installed and logged in (`gh auth login`, `glab auth login`).
 
 Requires Claude Code 2.1.287 or later.
-
-## From Team GLaDOS
-
-Wheatley is made and maintained by Team GLaDOS. Questions, ideas and bug reports are welcome: get in touch with Gaute Holmin.
